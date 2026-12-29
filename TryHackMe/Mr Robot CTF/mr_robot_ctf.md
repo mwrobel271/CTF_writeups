@@ -1,4 +1,4 @@
-# TryHackMe - Domino
+# TryHackMe - Mr Robot CTF
 This write up is my solution to the TryHackMe room [Mr Robot CTF](https://tryhackme.com/room/mrrobot). The flags themselves are redacted or not included.
 
 ## Enumeration
@@ -170,9 +170,37 @@ key-1-of-3.txt
 
 We got our first key and a wordlist. The hint said something about this wordlist being too long so I deleted potential duplicates and it worked so we got a smaller wordlist.
 ```
-sort -u fsocity.dic > fsocity_uniq.txt
+sort -u dict > dict_un.txt
 ```
+
+## WordPress login page
 
 What was also revealed in the gobuster scan was `/wp-admin/` which is a login page for WordPress. I noticed that this login page is informing us when the username is wrong, so therefore it was highly possible that we should try enumerate it.
 
-![wplogin](images/login)
+![wplogin](images/login.png)
+
+```
+root@ip-10-113-125-216:/home/ubuntu# hydra -L dict_un.txt -p admin 10.113.180.218 \
+  http-post-form "/wp-login.php:log=^USER^&pwd=^PASS^&wp-submit=Log+In&testcookie=1:F=Invalid username"
+Hydra v9.5 (c) 2023 by van Hauser/THC & David Maciejak - Please do not use in military or secret service organizations, or for illegal purposes (this is non-binding, these *** ignore laws and ethics anyway).
+
+Hydra (https://github.com/vanhauser-thc/thc-hydra) starting at 2026-12-28 19:49:15
+[DATA] max 16 tasks per 1 server, overall 16 tasks, 11452 login tries (l:11452/p:1), ~716 tries per task
+[DATA] attacking http-post-form://10.113.180.218:80/wp-login.php:log=^USER^&pwd=^PASS^&wp-submit=Log+In&testcookie=1:F=Invalid username
+[STATUS] 2379.00 tries/min, 2379 tries in 00:01h, 9073 to do in 00:04h, 16 active
+[80][http-post-form] host: 10.113.180.218   login: ELLIOT   password: admin
+[80][http-post-form] host: 10.113.180.218   login: Elliot   password: admin
+```
+
+Now having the username we do the same for password using our `dict_un.txt`. After getting the password we are logged in as Elliot Alderson. We have administrator privileges on this blog so that leaves us in a magnificent position.
+
+## Site, shell and privelege escalation
+
+We can browse the site and discover that in Apperance -> Editor we can edit PHP files. I choose 404.php that displays after one types nonexistent page. I replaced the whole page with reverse shell payload and started a netcat listener in my AttackBox.
+
+![payload](images/payload.png)
+
+We receive shell as a daemon and after a second of browsing we can find a file named 'password.raw-md5'. There is a username and a hash. I used Crackstation and it worked.
+After logging via ssh we are now able to read the second key.
+
+I tried typing `sudo -l` but this user is not in the sudoers file. Then I decided to search for SUID binaries with `find / -perm -4000 -type f 2>/dev/null` and found nmap. I received root shell using payload from [GTFOBins](https://gtfobins.org/) and soon got the third key.
